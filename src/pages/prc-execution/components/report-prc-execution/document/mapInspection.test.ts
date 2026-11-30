@@ -29,6 +29,11 @@ const step = {
 				rows: []
 			},
 			rowMappings: [
+				// Mapped to row 1 and never marked by the operator.
+				{
+					rowIndex: 0,
+					fileName: [{ fileName: 'row1.jpg', filePath: 'files/row1.jpg', originalFileName: 'Row 1.jpg' }]
+				},
 				{ rowIndex: 1, fileName: [{ fileName: 'row2.jpg', filePath: 'files/row2.jpg', originalFileName: 'Row 2.jpg' }] }
 			]
 		}),
@@ -105,28 +110,32 @@ describe('mapInspection', () => {
 		expect(table.rows.map(r => r.cells.parameter)).toEqual(['Param 1', 'Param 2', 'Param 3', 'Param 4', 'Param 5']);
 	});
 
-	it('prints zero, its range result in bold, gate and instrument', () => {
-		expect(row('Param 1').cells).toMatchObject({ value: '0', result: 'High', gate: 'Gate', instrument: 'VC-2' });
-		expect(row('Param 1').strong).toEqual(['result']);
+	it('has no Result column', () => {
+		expect(table.columns.map(c => c.label)).toEqual(['No', 'Parameter', 'Gate', 'Value', 'Instrument']);
+		expect(row('Param 1').cells).not.toHaveProperty('result');
 	});
 
-	it('puts a list under its row in master order with a combined result', () => {
+	it('prints zero with gate and instrument, in bold when out of range', () => {
+		expect(row('Param 1').cells).toMatchObject({ value: '0', gate: 'Gate', instrument: 'VC-2' });
+		expect(row('Param 1').strong).toEqual(['value']);
+	});
+
+	it('puts a list under its row in master order, with no Range or Result column', () => {
 		const p2 = row('Param 2');
-		expect(p2.cells).toMatchObject({ value: 'See below', result: 'Not OK' });
+		expect(p2.cells).toMatchObject({ value: 'See below' });
+		expect(p2.strong).toEqual(['value']);
 		const detail = p2.details![0];
 		if (detail.kind !== 'table') throw new Error('expected table');
 		expect(detail.table.rows.map(r => r.cells.item)).toEqual(['Width', 'Gloss']);
-		expect(detail.table.rows[0].cells).toMatchObject({ value: '50', range: '49 to 51', result: 'OK' });
-		expect(detail.table.rows[1].cells).toMatchObject({
-			value: 'OK with deviation',
-			result: 'OK with deviation',
-			comment: 'D1'
-		});
+		expect(detail.table.columns.map(c => c.label)).toEqual(['Item', 'Value', 'Comment']);
+		expect(detail.table.rows[0].cells).toEqual({ item: 'Width', value: '50', comment: '—' });
+		expect(detail.table.rows[1].cells).toEqual({ item: 'Gloss', value: 'OK with deviation', comment: 'D1' });
+		expect(detail.table.rows[1].strong).toEqual(['value']);
 	});
 
 	it('reads legacy fixed-table rows and prints row photos under their row', () => {
 		const p3 = row('Param 3');
-		expect(p3.cells.result).toBe('Not OK');
+		expect(p3.strong).toEqual(['value']);
 		const detail = p3.details![0];
 		if (detail.kind !== 'table') throw new Error('expected table');
 		expect(detail.table.rows.map(r => r.cells)).toEqual([
@@ -137,6 +146,18 @@ describe('mapInspection', () => {
 		if (rowPhotos?.kind !== 'photos') throw new Error('expected photos');
 		expect(rowPhotos.photos[0]).toMatchObject({ caption: 'Photo 3.R2.1 — Row 2.jpg', legend: ['1. Crack'] });
 		expect(rowPhotos.photos[0].imageUrl).toContain('files/row2.jpg');
+	});
+
+	it('prints an image mapped to a fixed-table row even when nobody marked it', () => {
+		const detail = row('Param 3').details![0];
+		if (detail.kind !== 'table') throw new Error('expected table');
+		const rowPhotos = detail.table.rows[0].details?.[0];
+		if (rowPhotos?.kind !== 'photos') throw new Error('expected photos');
+		expect(rowPhotos.photos).toHaveLength(1);
+		expect(rowPhotos.photos[0]).toMatchObject({ caption: 'Photo 3.R1.1 — Row 1.jpg', regions: [], legend: [] });
+		expect(rowPhotos.photos[0].imageUrl).toContain('files/row1.jpg');
+		// It prints in its row only, never again under the parameter.
+		expect(row('Param 3').details).toHaveLength(1);
 	});
 
 	it('prints photos with a legend, reference files and defect counts', () => {
@@ -153,7 +174,7 @@ describe('mapInspection', () => {
 	});
 
 	it('totals real parameters only', () => {
-		expect(table.footer).toBe('Parameters 5 · Gate 1 · Not OK 3 · Photos 3');
+		expect(table.footer).toBe('Parameters 5 · Gate 1 · Not OK 3 · Photos 4');
 	});
 
 	it('says the data is unavailable without a template step id', () => {

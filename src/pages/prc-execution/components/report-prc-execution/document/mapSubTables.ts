@@ -1,6 +1,5 @@
 import type { ListConfig, ListSavedEntry } from '../../../../../types/list-config.types';
 import type { TableConfig } from '../../../../../types/table-config.types';
-import { formatAcceptanceRange } from '../../../../../components/masters/acceptanceRange';
 import { parseListSavedValue } from '../../../../../utils/listConfig';
 import { resolveFixedTableCellSpec } from '../../../../../utils/fixedTableCellSpec';
 import { formatTableCellDisplay } from '../../../../../utils/formatTableCellDisplay';
@@ -66,7 +65,7 @@ function finish(table: DocTableModel, results: string[]): SubTable {
 	return { table, results, result: aggregateResult(results) };
 }
 
-/** A list answer as Item | Value | Range | Result | Comment, in the master's item order. */
+/** A list answer as Item | Value | Comment, in the master's item order. */
 export function listSubTable(value: unknown, listConfig?: ListConfig | null): SubTable {
 	const entries: ListSavedEntry[] = parseListSavedValue(value);
 	const order = new Map((listConfig?.items ?? []).map((item, i) => [item.id, i]));
@@ -91,24 +90,18 @@ export function listSubTable(value: unknown, listConfig?: ListConfig | null): Su
 						? formatOkNotOkValueForDisplay(entry.value)
 						: EMPTY
 					: cellText(entry.type, entry.value),
-				range:
-					entry.type === 'number'
-						? dash(formatAcceptanceRange(entry.minimumAcceptanceValue, entry.maximumAcceptanceValue))
-						: EMPTY,
-				result,
 				comment: dash(entry.comments)
 			},
-			strong: isNotOk(result) ? ['result'] : undefined
+			// No Result column: an out-of-range or not-ok answer is shown by its value in bold.
+			strong: isNotOk(result) ? ['value'] : undefined
 		};
 	});
 	return finish(
 		{
 			columns: [
 				{ key: 'item', label: 'Item' },
-				{ key: 'value', label: 'Value', width: '24%' },
-				{ key: 'range', label: 'Range', width: '14%' },
-				{ key: 'result', label: 'Result', width: '12%' },
-				{ key: 'comment', label: 'Comment', width: '20%' }
+				{ key: 'value', label: 'Value', width: '30%' },
+				{ key: 'comment', label: 'Comment', width: '30%' }
 			],
 			rows
 		},

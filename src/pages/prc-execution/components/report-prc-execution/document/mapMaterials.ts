@@ -128,11 +128,11 @@ export function mapBom(step: TimelineStep, agg: Record<string, unknown>): DocSec
 				actualQty: dash(e.saved.actualQuantity),
 				catalyst: dash(e.saved.catalystQuantity),
 				recommended: recommended(e.saved),
-				range: Object.keys(e.saved).length ? range : EMPTY,
 				temp: dash(e.saved.temperature),
 				rh: dash(e.saved.humidity)
 			},
-			strong: isNotOk(range) ? ['range'] : undefined
+			// No Range column: an out-of-range catalyst quantity is shown in bold.
+			strong: isNotOk(range) ? ['catalyst'] : undefined
 		};
 	});
 
@@ -161,7 +161,6 @@ export function mapBom(step: TimelineStep, agg: Record<string, unknown>): DocSec
 		{ key: 'actualQty', label: 'Actual qty', align: 'right' as const, width: '9%' },
 		{ key: 'catalyst', label: 'Catalyst (ml)', align: 'right' as const, width: '10%' },
 		{ key: 'recommended', label: 'Recommended (ml)', align: 'right' as const, width: '16%' },
-		{ key: 'range', label: 'Range', width: '9%' },
 		{ key: 'temp', label: 'Temp (°C)', align: 'right' as const, width: '8%' },
 		{ key: 'rh', label: 'RH (%)', align: 'right' as const, width: '8%' }
 	];

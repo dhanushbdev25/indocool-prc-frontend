@@ -96,18 +96,19 @@ describe('mapBom', () => {
 		expect(mixing.rows[1].cells.reqQty).toBe('2 KG');
 	});
 
-	it('shows recorded values, the range result in bold and the operator', () => {
+	it('shows recorded values, an out-of-range catalyst quantity in bold and the operator', () => {
 		const body = mapBom(step, agg);
 		const mix = body.tables[0].table.rows[0];
 		const check = body.tables[1].table.rows[0];
 		expect(mix.cells).toMatchObject({
 			catalyst: '126.54',
 			recommended: '140.60 – 210.90',
-			range: 'Low',
 			temp: '24.5',
 			rh: '75.3'
 		});
-		expect(mix.strong).toEqual(['range']);
+		expect(mix.cells).not.toHaveProperty('range');
+		expect(body.tables[0].table.columns.map(c => c.label)).not.toContain('Range');
+		expect(mix.strong).toEqual(['catalyst']);
 		expect(check.cells).toMatchObject({
 			can: '—',
 			fod: 'OK with deviation',
@@ -120,7 +121,7 @@ describe('mapBom', () => {
 
 	it('prints entries with no saved data as dashes', () => {
 		const row = mapBom(step, agg).tables[0].table.rows[1];
-		expect(row.cells).toMatchObject({ catalyst: '—', range: '—', recommended: '—' });
+		expect(row.cells).toMatchObject({ catalyst: '—', recommended: '—' });
 	});
 
 	it('leaves out the order column when nothing is split', () => {

@@ -148,10 +148,18 @@ export function mapInspection(step: TimelineStep, agg: Record<string, unknown>):
 			value = sub.table.rows.length ? 'See below' : EMPTY;
 			result = sub.result;
 			if (parameter?.type === 'fixed-table') {
-				// Photos marked against a table row print under that row of the sub-table.
+				// A row's images print under that row of the sub-table: the ones marked against the
+				// row, then the images mapped to it that nobody marked.
 				const rowMappings = parameter.rowMappings ?? [];
-				for (const rowEntry of readStoredRowList<Record<string, unknown>>(payload.rowAnnotations)) {
-					const rowIndex = Number(rowEntry?.rowIndex);
+				const rowEntries = readStoredRowList<Record<string, unknown>>(payload.rowAnnotations);
+				const rowIndexes = [
+					...new Set([
+						...rowEntries.map(entry => Number(entry?.rowIndex)),
+						...rowMappings.filter(m => (m.fileName ?? []).length > 0).map(m => m.rowIndex)
+					])
+				].sort((a, b) => a - b);
+				for (const rowIndex of rowIndexes) {
+					const rowEntry = rowEntries.find(entry => Number(entry?.rowIndex) === rowIndex);
 					const target = sub.table.rows[rowIndex];
 					const rowFiles = (rowMappings.find(m => m.rowIndex === rowIndex)?.fileName ?? []) as PreviewImageFile[];
 					const photos = photosFor(
@@ -159,7 +167,8 @@ export function mapInspection(step: TimelineStep, agg: Record<string, unknown>):
 						rowFiles,
 						`Photo ${no}.R${rowIndex + 1}`,
 						`${id}-r${rowIndex}`,
-						files
+						files,
+						true
 					);
 					if (!target || photos.length === 0) continue;
 					photoCount += photos.length;
@@ -209,10 +218,10 @@ export function mapInspection(step: TimelineStep, agg: Record<string, unknown>):
 				parameter: parameter?.parameterName || `Parameter ${id}`,
 				gate: formatInspectionCriticality(parameter),
 				value,
-				result,
 				instrument: dash(payload.instrumentId)
 			},
-			strong: isNotOk(result) ? ['result'] : undefined,
+			// No Result column: a not-ok parameter is shown by its value in bold.
+			strong: isNotOk(result) ? ['value'] : undefined,
 			details: details.length ? details : undefined
 		};
 	});
@@ -227,9 +236,8 @@ export function mapInspection(step: TimelineStep, agg: Record<string, unknown>):
 						{ key: 'no', label: 'No', width: '5%' },
 						{ key: 'parameter', label: 'Parameter' },
 						{ key: 'gate', label: 'Gate', width: '11%' },
-						{ key: 'value', label: 'Value', width: '24%' },
-						{ key: 'result', label: 'Result', width: '13%' },
-						{ key: 'instrument', label: 'Instrument', width: '13%' }
+						{ key: 'value', label: 'Value', width: '30%' },
+						{ key: 'instrument', label: 'Instrument', width: '16%' }
 					],
 					rows,
 					footer: rows.length
