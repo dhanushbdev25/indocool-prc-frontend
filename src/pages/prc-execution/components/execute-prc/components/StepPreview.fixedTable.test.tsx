@@ -16,7 +16,13 @@ vi.mock('@mui/icons-material', () => ({
 	Error: () => null
 }));
 
-vi.mock('./ImageDisplay', () => ({ default: () => null }));
+const imageDisplayCalls: Array<{ imageUrl: string; annotations: unknown[] }> = [];
+vi.mock('./ImageDisplay', () => ({
+	default: (props: { imageUrl: string; annotations: unknown[] }) => {
+		imageDisplayCalls.push({ imageUrl: props.imageUrl, annotations: props.annotations });
+		return null;
+	}
+}));
 
 vi.mock('../../../../../hooks/useCurrentRole', () => ({
 	useCurrentRole: () => ({ hasPermission: () => true, role: 'OPERATOR' })
@@ -168,5 +174,30 @@ describe('StepPreview fixed-table rows', () => {
 		expect(screen.getByRole('columnheader', { name: 'Row Images' })).toBeInTheDocument();
 		// The row without an image still says so.
 		expect(screen.getAllByText('No row annotations')).toHaveLength(1);
+	});
+
+	it('shows an image mapped to a row in that row even when nobody marked it', () => {
+		imageDisplayCalls.length = 0;
+		const preview = previewWith([savedRow]);
+		(preview.inspectionParameters as unknown as Array<Record<string, unknown>>)[0].rowMappings = [
+			{ rowIndex: 0, fileName: [{ fileName: 'row-1.jpg', filePath: 'files/part_drawings/row-1.jpg' }] }
+		];
+		render(
+			<StepPreview
+				previewData={preview}
+				onBackToStep={noop}
+				onApproveProduction={noop}
+				onApproveCTQ={noop}
+				onPartialApproveCTQ={noop}
+				onProceedToNext={noop}
+				embeddedReportMode
+			/>
+		);
+
+		expect(screen.getByRole('columnheader', { name: 'Row Images' })).toBeInTheDocument();
+		expect(screen.queryByText('No row annotations')).not.toBeInTheDocument();
+		expect(imageDisplayCalls).toHaveLength(1);
+		expect(imageDisplayCalls[0].imageUrl).toMatch(/\/files\/part_drawings\/row-1\.jpg$/);
+		expect(imageDisplayCalls[0].annotations).toEqual([]);
 	});
 });

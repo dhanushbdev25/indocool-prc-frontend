@@ -1884,8 +1884,11 @@ const StepPreview = ({
 																		}>;
 																	}>((parameterData as Record<string, unknown>).rowAnnotations);
 																	if (!tc?.columns) return <Typography variant="body2" color="text.secondary">No table configuration</Typography>;
-																	// Only show the Row Images column when at least one row actually has an image.
-																	const hasRowImages = rowAnnotations.some(a => Array.isArray(a?.annotations) && a.annotations.length > 0);
+																	// Only show the Row Images column when at least one row actually has an image:
+																	// one the operator marked, or one mapped to the row and left unmarked.
+																	const hasRowImages =
+																		rowAnnotations.some(a => Array.isArray(a?.annotations) && a.annotations.length > 0) ||
+																		rowMappings.some(m => Array.isArray(m?.fileName) && m.fileName.length > 0);
 																	return (
 																		<TableContainer component={Paper} variant="outlined" sx={{ borderRadius: '8px', overflow: 'hidden' }}>
 																			<Table size="small">
@@ -1939,7 +1942,9 @@ const StepPreview = ({
 																								{(() => {
 																									const mappedFiles = rowMappings.find(m => m.rowIndex === rIdx)?.fileName || [];
 																									const rowAnn = rowAnnotations.find(a => a.rowIndex === rIdx)?.annotations || [];
-																									if (rowAnn.length === 0) {
+																									// Mapped images nobody marked are still part of the inspection record.
+																									const unmarkedFiles = getUnannotatedPreviewFiles(mappedFiles, rowAnn);
+																									if (rowAnn.length === 0 && unmarkedFiles.length === 0) {
 																										return (
 																											<Typography variant="caption" sx={{ color: '#999' }}>
 																												No row annotations
@@ -1970,6 +1975,18 @@ const StepPreview = ({
 																													</Box>
 																												);
 																											})}
+																											{unmarkedFiles.map(file => (
+																												<Box key={`${parameterId}-${rIdx}-file-${file.fileName || file.filePath}`}>
+																													<ImageDisplay
+																														imageUrl={buildPreviewImageUrl(undefined, file)}
+																														imageFileName={file.fileName || ''}
+																														originalFileName={file.originalFileName || file.fileName || ''}
+																														annotations={[]}
+																														readOnly={true}
+																														showAnnotations={true}
+																													/>
+																												</Box>
+																											))}
 																										</Box>
 																									);
 																								})()}
