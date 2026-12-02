@@ -1,12 +1,17 @@
 import type { SapConfirmationLogItem } from '../../../store/api/business/sap-job-runs/sap-job-runs.validators';
 
 /**
- * One key per SAP call target: the call type (operation confirmation or GR post) plus the
- * operation. Raw-material fetches are logged as confirmations with operation `PO_ACTUAL_RM_FETCH`,
- * so they get a key of their own too.
+ * Raw-material fetches are logged alongside the postings with this operation id. They read from
+ * SAP rather than post to it, and their `success` flag is set by the fetch job rather than taken
+ * from a SAP posting response, so they never block an execution.
  */
+export const RAW_MATERIAL_FETCH_OPERATION = 'PO_ACTUAL_RM_FETCH';
+
+/** One key per SAP call target: the call type (operation confirmation or GR post) plus the operation. */
 const callKey = (log: SapConfirmationLogItem) =>
 	[typeof log.type === 'string' ? log.type : '', log.operationId, log.operationText].join('::');
+
+const isRawMaterialFetch = (log: SapConfirmationLogItem) => log.operationId === RAW_MATERIAL_FETCH_OPERATION;
 
 const triggeredAtMs = (log: SapConfirmationLogItem) => {
 	const ms = Date.parse(log.triggeredAt);
@@ -16,13 +21,14 @@ const triggeredAtMs = (log: SapConfirmationLogItem) => {
 /**
  * The SAP calls whose most recent attempt failed — one entry per call target.
  *
- * Every call counts (operation confirmations, raw-material fetches and the Goods Receipt post).
- * A target that failed and was later retried successfully is no longer failing, so a successful
+ * SAP postings count (operation confirmations and the Goods Receipt post), judged by the `success`
+ * flag recorded from SAP's response; raw-material fetches are ignored. A target that failed and was later retried successfully is no longer failing, so a successful
  * retry lifts the block.
  */
 export function findFailedSapCalls(logs: readonly SapConfirmationLogItem[]): SapConfirmationLogItem[] {
 	const latest = new Map<string, SapConfirmationLogItem>();
 	for (const log of logs) {
+		if (isRawMaterialFetch(log)) continue;
 		const key = callKey(log);
 		const current = latest.get(key);
 		const newer =

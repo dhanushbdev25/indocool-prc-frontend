@@ -55,10 +55,14 @@ describe('findFailedSapCalls', () => {
 		expect(findFailedSapCalls(logs)).toEqual([]);
 	});
 
-	it('counts raw-material fetches and the Goods Receipt post', () => {
-		const rm = log('PO_ACTUAL_RM_FETCH', 'PO reservation fetch', false, '2026-11-24T06:00:00Z');
+	it('counts a failed Goods Receipt post', () => {
 		const gr = log('GR', 'Goods Receipt posting', false, '2026-11-24T06:10:00Z', 'GR_POST');
-		expect(findFailedSapCalls([rm, gr])).toEqual([rm, gr]);
+		expect(findFailedSapCalls([gr])).toEqual([gr]);
+	});
+
+	it('ignores raw-material fetches, failed or not', () => {
+		const rm = log('PO_ACTUAL_RM_FETCH', 'PO reservation fetch', false, '2026-11-24T06:00:00Z');
+		expect(findFailedSapCalls([rm])).toEqual([]);
 	});
 
 	it('reports one entry per failing operation however many times it failed', () => {
