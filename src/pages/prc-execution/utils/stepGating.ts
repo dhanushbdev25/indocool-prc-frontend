@@ -109,8 +109,16 @@ export function areNonSapStepsComplete(
 }
 
 /**
+ * While a SAP call is failing, steps that were already completed stay open to view (read-only);
+ * only steps not yet completed are closed. SAP confirmations is always open.
+ */
+export function isOpenWhileSapBlocked(step: TimelineStep | undefined): boolean {
+	return isAlwaysAccessibleStep(step) || step?.status === 'completed';
+}
+
+/**
  * `sapBlocked` is true while a SAP call for this execution is failing (see `findFailedSapCalls`).
- * Every step except SAP confirmations is then closed until the failure is retried successfully.
+ * Steps not yet completed are then closed until the failure is retried successfully.
  */
 export function canAccessStepIndex(
 	targetIndex: number,
@@ -120,7 +128,7 @@ export function canAccessStepIndex(
 ): boolean {
 	if (targetIndex < 0) return false;
 	if (isAlwaysAccessibleStep(step)) return true;
-	if (sapBlocked) return false;
+	if (sapBlocked) return isOpenWhileSapBlocked(step);
 	return targetIndex <= frontierIndex;
 }
 

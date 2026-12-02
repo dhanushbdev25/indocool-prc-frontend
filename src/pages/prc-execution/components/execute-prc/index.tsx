@@ -45,6 +45,7 @@ import {
 	getExecutionFrontierIndex,
 	hasInspectionParameterData,
 	isAlwaysAccessibleStep,
+	isOpenWhileSapBlocked,
 	isTimelineStepComplete
 } from '../../utils/stepGating';
 import {
@@ -261,21 +262,22 @@ const ExecutePrc = () => {
 	const actualExecutionData = (executionData as { data: ExecutionData })?.data;
 	const failedSapCalls = useMemo(() => findFailedSapCalls(sapLogs ?? []), [sapLogs]);
 	const sapStepIndex = timelineSteps.findIndex(step => isAlwaysAccessibleStep(step));
-	// While a SAP call is failing, only the SAP confirmations step can be opened.
+	// While a SAP call is failing, steps not yet completed are closed; completed steps stay open
+	// to view (read-only) and SAP confirmations stays fully usable.
 	const sapBlocked = !isViewOnlyMode && failedSapCalls.length > 0;
 	const executionFrontierIndex =
 		sapBlocked && sapStepIndex >= 0
 			? sapStepIndex
 			: getExecutionFrontierIndex(timelineSteps, getCurrentAggregatedData(), actualExecutionData);
 
-	// A failure can show up while another step is open (its save is what posted to SAP), so move
-	// the operator to the SAP step. The step list itself stays viewable. Adjusted during render
-	// rather than in an effect, so the blocked step is never painted with the new state.
+	// A failure can show up while a step not yet completed is open (its save is what posted to
+	// SAP), so move the operator to the SAP step. Completed steps and the step list stay viewable.
+	// Adjusted during render rather than in an effect, so the closed step is never painted.
 	if (
 		sapBlocked &&
 		sapStepIndex >= 0 &&
 		currentView !== 'list' &&
-		(currentStepIndex !== sapStepIndex || currentView !== 'detail')
+		!isOpenWhileSapBlocked(timelineSteps[currentStepIndex])
 	) {
 		setCurrentStepIndex(sapStepIndex);
 		setCurrentView('detail');
@@ -1573,8 +1575,9 @@ const ExecutePrc = () => {
 
 		// For sequence step groups, check if all steps are filled
 		if (targetStep.type === 'sequence' && targetStep.stepGroup) {
-			// Initialize start time when clicking on sequence step group
-			if (!isViewOnlyMode) {
+			// Initialize start time when clicking on sequence step group. Not while SAP is blocked:
+			// the group can then only be viewed, so nothing is started or saved.
+			if (!isViewOnlyMode && !sapBlocked) {
 				initializeStepStartTime();
 				void persistExecutionRuntimeStart().catch(err =>
 					console.error('Failed to persist execution runtime start:', err)
@@ -1929,7 +1932,16 @@ const ExecutePrc = () => {
 								}
 							}}
 							onStepComplete={handleStepComplete}
-							canGoPrevious={currentStepIndex > 0 && !sapBlocked}
+							canGoPrevious={
+								currentStepIndex > 0 &&
+								(!sapBlocked ||
+									canAccessStepIndex(
+										currentStepIndex - 1,
+										executionFrontierIndex,
+										timelineSteps[currentStepIndex - 1],
+										sapBlocked
+									))
+							}
 							canGoNext={
 								currentStepIndex < timelineSteps.length - 1 &&
 								(isViewOnlyMode ||
@@ -1949,7 +1961,7 @@ const ExecutePrc = () => {
 							<StepPreview
 								key={`preview-${currentStepIndex}-${previewData.stepNumber}-${previewData.type}`}
 								previewData={previewData}
-								readOnlyMode={isViewOnlyMode}
+								readOnlyMode={isViewOnlyMode || (sapBlocked && !isAlwaysAccessibleStep(currentStep))}
 								onBackToStep={handleBackToStep}
 								onApproveProduction={handleApproveProduction}
 								onApproveCTQ={handleApproveCTQ}

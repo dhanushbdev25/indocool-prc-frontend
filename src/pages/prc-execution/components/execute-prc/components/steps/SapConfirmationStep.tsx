@@ -306,7 +306,7 @@ const SapConfirmationStep = ({
 						SAP posting failed for: {failedCalls.map(sapCallLabel).join(', ')}.
 					</Typography>
 					<Typography variant="body2">
-						All other steps are blocked until the failed calls are retried successfully.
+						New steps are blocked until the failed calls are retried successfully. Completed steps can still be viewed.
 						{canRetrySap ? '' : ' Ask someone with SAP integration access to retry them.'}
 					</Typography>
 				</Alert>

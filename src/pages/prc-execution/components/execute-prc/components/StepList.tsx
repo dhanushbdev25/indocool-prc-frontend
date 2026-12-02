@@ -3,14 +3,14 @@ import { alpha, useTheme } from '@mui/material/styles';
 import { ArrowForward, PictureAsPdf } from '@mui/icons-material';
 import { useEffect, useRef } from 'react';
 import { type TimelineStep } from '../../../types/execution.types';
-import { isAlwaysAccessibleStep } from '../../../utils/stepGating';
+import { isAlwaysAccessibleStep, isOpenWhileSapBlocked } from '../../../utils/stepGating';
 import StepExecutionMetaSummary from '../../StepExecutionMetaSummary';
 
 interface StepListProps {
 	steps: TimelineStep[];
 	currentStepIndex: number;
 	frontierIndex?: number;
-	/** A SAP call is failing: only the SAP confirmations step can be opened. */
+	/** A SAP call is failing: steps not yet completed are closed; completed ones stay viewable. */
 	sapBlocked?: boolean;
 	onStepClick: (stepIndex: number) => void;
 	previewMode?: boolean;
@@ -101,7 +101,7 @@ const StepList = ({
 	const isStepClickable = (step: TimelineStep, index: number) => {
 		if (previewMode) return true;
 		if (isAlwaysAccessibleStep(step)) return true;
-		if (sapBlocked) return false;
+		if (sapBlocked) return isOpenWhileSapBlocked(step);
 		return step.status === 'completed' || index === frontierIndex;
 	};
 
@@ -112,8 +112,8 @@ const StepList = ({
 			<Box sx={{ flex: 1, overflowY: 'auto', px: 2.5, py: 2.5 }}>
 				{sapBlocked && !previewMode && (
 					<Alert severity="error" sx={{ mb: 2 }}>
-						A SAP posting failed. All steps are blocked until it is retried successfully from the SAP confirmations
-						step.
+						A SAP posting failed. New steps are blocked until it is retried successfully from the SAP confirmations
+						step. Completed steps can still be viewed.
 					</Alert>
 				)}
 				<Stack spacing={1.25}>
