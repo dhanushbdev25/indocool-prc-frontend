@@ -1,4 +1,4 @@
-import { Box, Typography, IconButton, Stack, Tooltip } from '@mui/material';
+import { Alert, Box, Typography, IconButton, Stack, Tooltip } from '@mui/material';
 import { alpha, useTheme } from '@mui/material/styles';
 import { ArrowForward, PictureAsPdf } from '@mui/icons-material';
 import { useEffect, useRef } from 'react';
@@ -10,6 +10,8 @@ interface StepListProps {
 	steps: TimelineStep[];
 	currentStepIndex: number;
 	frontierIndex?: number;
+	/** A SAP call is failing: only the SAP confirmations step can be opened. */
+	sapBlocked?: boolean;
 	onStepClick: (stepIndex: number) => void;
 	previewMode?: boolean;
 	stepStartEndTime?: Record<string, unknown>;
@@ -83,6 +85,7 @@ const StepList = ({
 	steps,
 	currentStepIndex,
 	frontierIndex = currentStepIndex,
+	sapBlocked = false,
 	onStepClick,
 	previewMode = false,
 	stepStartEndTime,
@@ -98,6 +101,7 @@ const StepList = ({
 	const isStepClickable = (step: TimelineStep, index: number) => {
 		if (previewMode) return true;
 		if (isAlwaysAccessibleStep(step)) return true;
+		if (sapBlocked) return false;
 		return step.status === 'completed' || index === frontierIndex;
 	};
 
@@ -106,6 +110,12 @@ const StepList = ({
 			sx={{ height: '100%', display: 'flex', flexDirection: 'column', bgcolor: alpha(theme.palette.grey[500], 0.04) }}
 		>
 			<Box sx={{ flex: 1, overflowY: 'auto', px: 2.5, py: 2.5 }}>
+				{sapBlocked && !previewMode && (
+					<Alert severity="error" sx={{ mb: 2 }}>
+						A SAP posting failed. All steps are blocked until it is retried successfully from the SAP confirmations
+						step.
+					</Alert>
+				)}
 				<Stack spacing={1.25}>
 					{steps.map((step, index) => {
 						const clickable = isStepClickable(step, index);

@@ -148,6 +148,16 @@ describe('SAP confirmations step gating', () => {
 		expect(canAccessStepIndex(2, frontier, sapStep)).toBe(true);
 	});
 
+	it('closes every step except SAP confirmations while a SAP call is failing', () => {
+		const frontier = 1;
+		// Completed and current steps are closed too, not only the ones past the frontier.
+		expect(canAccessStepIndex(0, frontier, setupStep, true)).toBe(false);
+		expect(canAccessStepIndex(1, frontier, inspectionStep(), true)).toBe(false);
+		expect(canAccessStepIndex(2, frontier, sapStep, true)).toBe(true);
+		// Without a failure the frontier decides as before.
+		expect(canAccessStepIndex(0, frontier, setupStep, false)).toBe(true);
+	});
+
 	it('reports other steps incomplete while an earlier step is open', () => {
 		const steps = [setupStep, inspectionStep(), sapStep];
 		const aggregated = {
@@ -326,10 +336,7 @@ describe('inspection parameter ordering', () => {
 						type: 'inspection',
 						data: {
 							inspection: { inspectionName: 'Final inspection' },
-							inspectionParameters: [
-								inspectionParameter(202, 'Second', 2),
-								inspectionParameter(201, 'First', 1)
-							]
+							inspectionParameters: [inspectionParameter(202, 'Second', 2), inspectionParameter(201, 'First', 1)]
 						}
 					}
 				]

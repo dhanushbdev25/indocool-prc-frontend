@@ -108,9 +108,19 @@ export function areNonSapStepsComplete(
 		.every(step => isTimelineStepComplete(step, prcAggregatedSteps, executionData));
 }
 
-export function canAccessStepIndex(targetIndex: number, frontierIndex: number, step?: TimelineStep): boolean {
+/**
+ * `sapBlocked` is true while a SAP call for this execution is failing (see `findFailedSapCalls`).
+ * Every step except SAP confirmations is then closed until the failure is retried successfully.
+ */
+export function canAccessStepIndex(
+	targetIndex: number,
+	frontierIndex: number,
+	step?: TimelineStep,
+	sapBlocked = false
+): boolean {
 	if (targetIndex < 0) return false;
 	if (isAlwaysAccessibleStep(step)) return true;
+	if (sapBlocked) return false;
 	return targetIndex <= frontierIndex;
 }
 

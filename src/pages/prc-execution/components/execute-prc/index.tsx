@@ -18,7 +18,10 @@ import {
 	useFetchPrcExecutionDetailsQuery,
 	useUpdatePrcExecutionProgressMutation
 } from '../../../../store/api/business/prc-execution/prc-execution.api';
-import { useFetchRawMaterialsMutation } from '../../../../store/api/business/sap-job-runs/sap-job-runs.api';
+import {
+	useFetchRawMaterialsMutation,
+	useFetchSapConfirmationLogsQuery
+} from '../../../../store/api/business/sap-job-runs/sap-job-runs.api';
 import {
 	getStepTimingStatus,
 	getLiveStepTimingStatus,
@@ -27,6 +30,7 @@ import {
 } from '../../utils/timelineCardTiming';
 import { buildCatalystMixingTimelineStep, buildTimelineSteps } from '../../utils/buildTimelineSteps';
 import { canEditStepForRole } from '../../utils/roleStepAccess';
+import { findFailedSapCalls } from '../../utils/sapFailures';
 import { collectUniqueExecutionInspectionImages } from '../../utils/executionInspectionImages';
 import {
 	applyDemouldStatusDeviation,
@@ -147,8 +151,24 @@ const ExecutePrc = () => {
 		data: executionData,
 		isLoading: isExecutionDataLoading,
 		isFetching: isExecutionDataFetching,
-		error: executionDataError
+		error: executionDataError,
+		fulfilledTimeStamp: executionFetchedAt
 	} = useFetchPrcExecutionDetailsQuery(executionId);
+
+	// SAP call history. A failing call blocks every step except SAP confirmations (see `sapBlocked`).
+	const { data: sapLogs, refetch: refetchSapLogs } = useFetchSapConfirmationLogsQuery(
+		{ prcExecutionId: executionId },
+		{ skip: isViewOnlyMode || !executionId }
+	);
+	// Saving a step can post to SAP, and every save refetches the execution, so the call history
+	// is refreshed alongside it. The first fetch is left to the query itself.
+	const lastExecutionFetchRef = useRef<number | undefined>(undefined);
+	useEffect(() => {
+		if (isViewOnlyMode || !executionFetchedAt) return;
+		const previous = lastExecutionFetchRef.current;
+		lastExecutionFetchRef.current = executionFetchedAt;
+		if (previous !== undefined && previous !== executionFetchedAt) void refetchSapLogs();
+	}, [executionFetchedAt, isViewOnlyMode, refetchSapLogs]);
 
 	const [updateProgress, { isLoading: isUpdateProgressLoading }] = useUpdatePrcExecutionProgressMutation();
 
@@ -239,11 +259,28 @@ const ExecutePrc = () => {
 	);
 
 	const actualExecutionData = (executionData as { data: ExecutionData })?.data;
-	const executionFrontierIndex = getExecutionFrontierIndex(
-		timelineSteps,
-		getCurrentAggregatedData(),
-		actualExecutionData
-	);
+	const failedSapCalls = useMemo(() => findFailedSapCalls(sapLogs ?? []), [sapLogs]);
+	const sapStepIndex = timelineSteps.findIndex(step => isAlwaysAccessibleStep(step));
+	// While a SAP call is failing, only the SAP confirmations step can be opened.
+	const sapBlocked = !isViewOnlyMode && failedSapCalls.length > 0;
+	const executionFrontierIndex =
+		sapBlocked && sapStepIndex >= 0
+			? sapStepIndex
+			: getExecutionFrontierIndex(timelineSteps, getCurrentAggregatedData(), actualExecutionData);
+
+	// A failure can show up while another step is open (its save is what posted to SAP), so move
+	// the operator to the SAP step. The step list itself stays viewable. Adjusted during render
+	// rather than in an effect, so the blocked step is never painted with the new state.
+	if (
+		sapBlocked &&
+		sapStepIndex >= 0 &&
+		currentView !== 'list' &&
+		(currentStepIndex !== sapStepIndex || currentView !== 'detail')
+	) {
+		setCurrentStepIndex(sapStepIndex);
+		setCurrentView('detail');
+		setPreviewData(null);
+	}
 	// Gates Complete PRC on the SAP step; the SAP card itself stays reachable at all times.
 	const nonSapStepsComplete = areNonSapStepsComplete(timelineSteps, getCurrentAggregatedData(), actualExecutionData);
 
@@ -1528,7 +1565,7 @@ const ExecutePrc = () => {
 		const targetStep = timelineSteps[stepIndex];
 		if (!targetStep) return;
 
-		if (!isViewOnlyMode && !canAccessStepIndex(stepIndex, executionFrontierIndex, targetStep)) {
+		if (!isViewOnlyMode && !canAccessStepIndex(stepIndex, executionFrontierIndex, targetStep, sapBlocked)) {
 			setCurrentStepIndex(executionFrontierIndex);
 			setCurrentView('detail');
 			return;
@@ -1783,7 +1820,8 @@ const ExecutePrc = () => {
 		...actualExecutionData,
 		prcAggregatedSteps: getCurrentAggregatedData()
 	};
-	const isCatalystMixingReadOnly = !canKitUpdate;
+	// Catalyst mixing saves execution data too, so a failing SAP call closes it like any other step.
+	const isCatalystMixingReadOnly = !canKitUpdate || sapBlocked;
 	const catalystMixingStep = buildCatalystMixingTimelineStep(actualExecutionData, {
 		status: isCatalystMixingReadOnly ? undefined : 'pending'
 	});
@@ -1839,6 +1877,7 @@ const ExecutePrc = () => {
 									steps={timelineSteps}
 									currentStepIndex={currentStepIndex}
 									frontierIndex={executionFrontierIndex}
+									sapBlocked={sapBlocked}
 									onStepClick={handleStepNavigation}
 									previewMode={isViewOnlyMode}
 									stepStartEndTime={actualExecutionData.stepStartEndTime ?? {}}
@@ -1857,7 +1896,7 @@ const ExecutePrc = () => {
 							step={currentStep}
 							executionData={actualExecutionData}
 							aggregatedStepsSnapshot={getCurrentAggregatedData()}
-							readOnly={isViewOnlyMode || roleReadOnly}
+							readOnly={isViewOnlyMode || roleReadOnly || (sapBlocked && !isAlwaysAccessibleStep(currentStep))}
 							// REVERTED: CTQ quality-only data entry
 							// canFillCtqSteps={canFillCtqSteps}
 							defectCategories={defectCategories}
@@ -1868,7 +1907,12 @@ const ExecutePrc = () => {
 									// Stepping back out of the always-accessible SAP card must still respect the frontier.
 									setCurrentStepIndex(
 										isViewOnlyMode ||
-											canAccessStepIndex(previousStepIndex, executionFrontierIndex, timelineSteps[previousStepIndex])
+											canAccessStepIndex(
+												previousStepIndex,
+												executionFrontierIndex,
+												timelineSteps[previousStepIndex],
+												sapBlocked
+											)
 											? previousStepIndex
 											: executionFrontierIndex
 									);
@@ -1879,17 +1923,22 @@ const ExecutePrc = () => {
 								if (
 									nextStepIndex < timelineSteps.length &&
 									(isViewOnlyMode ||
-										canAccessStepIndex(nextStepIndex, executionFrontierIndex, timelineSteps[nextStepIndex]))
+										canAccessStepIndex(nextStepIndex, executionFrontierIndex, timelineSteps[nextStepIndex], sapBlocked))
 								) {
 									setCurrentStepIndex(prev => prev + 1);
 								}
 							}}
 							onStepComplete={handleStepComplete}
-							canGoPrevious={currentStepIndex > 0}
+							canGoPrevious={currentStepIndex > 0 && !sapBlocked}
 							canGoNext={
 								currentStepIndex < timelineSteps.length - 1 &&
 								(isViewOnlyMode ||
-									canAccessStepIndex(currentStepIndex + 1, executionFrontierIndex, timelineSteps[currentStepIndex + 1]))
+									canAccessStepIndex(
+										currentStepIndex + 1,
+										executionFrontierIndex,
+										timelineSteps[currentStepIndex + 1],
+										sapBlocked
+									))
 							}
 							allOtherStepsComplete={nonSapStepsComplete}
 						/>

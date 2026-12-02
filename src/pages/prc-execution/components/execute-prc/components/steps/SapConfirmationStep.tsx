@@ -23,6 +23,7 @@ import {
 } from '../../../../../../store/api/business/sap-job-runs/sap-job-runs.api';
 import { type ExecutionData, type FormData } from '../../../../types/execution.types';
 import { useCurrentRole } from '../../../../../../hooks/useCurrentRole';
+import { findFailedSapCalls, sapCallLabel } from '../../../../utils/sapFailures';
 
 interface SapConfirmationStepProps {
 	executionData: ExecutionData;
@@ -239,6 +240,8 @@ const SapConfirmationStep = ({
 	const grLogs = logs.filter(l => l.operationId === 'GR');
 	const grSucceeded = grLogs.some(l => l.success === true);
 	const canComplete = grSucceeded && allOtherStepsComplete;
+	// Latest attempt failed, per call: these keep every other step blocked until a retry succeeds.
+	const failedCalls = findFailedSapCalls(logs);
 
 	const handleRetrigger = async () => {
 		if (!prcExecutionId) return;
@@ -297,7 +300,19 @@ const SapConfirmationStep = ({
 				</Box>
 			)}
 
-			{!archivePresentation && !allOtherStepsComplete && (
+			{!archivePresentation && failedCalls.length > 0 && (
+				<Alert severity="error" sx={{ mb: 2 }}>
+					<Typography variant="body2" sx={{ fontWeight: 600 }}>
+						SAP posting failed for: {failedCalls.map(sapCallLabel).join(', ')}.
+					</Typography>
+					<Typography variant="body2">
+						All other steps are blocked until the failed calls are retried successfully.
+						{canRetrySap ? '' : ' Ask someone with SAP integration access to retry them.'}
+					</Typography>
+				</Alert>
+			)}
+
+			{!archivePresentation && !allOtherStepsComplete && failedCalls.length === 0 && (
 				<Alert severity="info" sx={{ mb: 2 }}>
 					All other execution steps must be completed before you can complete this PRC. Confirmations remain available
 					for review and retry in the meantime.
