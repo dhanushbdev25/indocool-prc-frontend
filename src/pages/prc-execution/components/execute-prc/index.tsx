@@ -46,6 +46,7 @@ import {
 	hasInspectionParameterData,
 	isAlwaysAccessibleStep,
 	isOpenWhileSapBlocked,
+	isReadOnlyWhileSapBlocked,
 	isTimelineStepComplete
 } from '../../utils/stepGating';
 import {
@@ -262,8 +263,8 @@ const ExecutePrc = () => {
 	const actualExecutionData = (executionData as { data: ExecutionData })?.data;
 	const failedSapCalls = useMemo(() => findFailedSapCalls(sapLogs ?? []), [sapLogs]);
 	const sapStepIndex = timelineSteps.findIndex(step => isAlwaysAccessibleStep(step));
-	// While a SAP call is failing, steps not yet completed are closed; completed steps stay open
-	// to view (read-only) and SAP confirmations stays fully usable.
+	// While a SAP call is failing, pending steps are closed, completed steps stay open to view
+	// (read-only), and the in-progress step and SAP confirmations stay fully usable.
 	const sapBlocked = !isViewOnlyMode && failedSapCalls.length > 0;
 	const executionFrontierIndex =
 		sapBlocked && sapStepIndex >= 0
@@ -1575,9 +1576,9 @@ const ExecutePrc = () => {
 
 		// For sequence step groups, check if all steps are filled
 		if (targetStep.type === 'sequence' && targetStep.stepGroup) {
-			// Initialize start time when clicking on sequence step group. Not while SAP is blocked:
-			// the group can then only be viewed, so nothing is started or saved.
-			if (!isViewOnlyMode && !sapBlocked) {
+			// Initialize start time when clicking on sequence step group. Not for a group that SAP
+			// blocking has made view-only: nothing is started or saved there.
+			if (!isViewOnlyMode && !isReadOnlyWhileSapBlocked(targetStep, sapBlocked)) {
 				initializeStepStartTime();
 				void persistExecutionRuntimeStart().catch(err =>
 					console.error('Failed to persist execution runtime start:', err)
@@ -1899,7 +1900,7 @@ const ExecutePrc = () => {
 							step={currentStep}
 							executionData={actualExecutionData}
 							aggregatedStepsSnapshot={getCurrentAggregatedData()}
-							readOnly={isViewOnlyMode || roleReadOnly || (sapBlocked && !isAlwaysAccessibleStep(currentStep))}
+							readOnly={isViewOnlyMode || roleReadOnly || isReadOnlyWhileSapBlocked(currentStep, sapBlocked)}
 							// REVERTED: CTQ quality-only data entry
 							// canFillCtqSteps={canFillCtqSteps}
 							defectCategories={defectCategories}
@@ -1961,7 +1962,7 @@ const ExecutePrc = () => {
 							<StepPreview
 								key={`preview-${currentStepIndex}-${previewData.stepNumber}-${previewData.type}`}
 								previewData={previewData}
-								readOnlyMode={isViewOnlyMode || (sapBlocked && !isAlwaysAccessibleStep(currentStep))}
+								readOnlyMode={isViewOnlyMode || isReadOnlyWhileSapBlocked(currentStep, sapBlocked)}
 								onBackToStep={handleBackToStep}
 								onApproveProduction={handleApproveProduction}
 								onApproveCTQ={handleApproveCTQ}

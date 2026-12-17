@@ -8,6 +8,7 @@ import {
 	getExecutionFrontierIndex,
 	hasInspectionParameterData,
 	// isCtqFillLocked, // REVERTED: CTQ quality-only data entry
+	isReadOnlyWhileSapBlocked,
 	isTimelineStepComplete
 } from './stepGating';
 
@@ -159,6 +160,18 @@ describe('SAP confirmations step gating', () => {
 		expect(canAccessStepIndex(2, frontier, sapStep, true)).toBe(true);
 		// Without a failure the frontier decides as before.
 		expect(canAccessStepIndex(1, frontier, inspectionStep(), false)).toBe(true);
+	});
+
+	it('keeps in-progress steps actionable and completed steps read-only while a SAP call is failing', () => {
+		// The step in progress can still be approved and completed.
+		expect(isReadOnlyWhileSapBlocked(inspectionStep({ status: 'in-progress' }), true)).toBe(false);
+		expect(isReadOnlyWhileSapBlocked(sapStep, true)).toBe(false);
+		// Completed steps are view-only; pending ones are closed anyway.
+		expect(isReadOnlyWhileSapBlocked(setupStep, true)).toBe(true);
+		expect(isReadOnlyWhileSapBlocked(inspectionStep(), true)).toBe(true);
+		// Without a failure nothing is read-only on SAP's account.
+		expect(isReadOnlyWhileSapBlocked(setupStep, false)).toBe(false);
+		expect(isReadOnlyWhileSapBlocked(inspectionStep(), false)).toBe(false);
 	});
 
 	it('reports other steps incomplete while an earlier step is open', () => {
