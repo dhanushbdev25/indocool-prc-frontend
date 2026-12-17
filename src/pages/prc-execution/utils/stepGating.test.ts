@@ -148,14 +148,14 @@ describe('SAP confirmations step gating', () => {
 		expect(canAccessStepIndex(2, frontier, sapStep)).toBe(true);
 	});
 
-	it('keeps completed steps open and closes the rest while a SAP call is failing', () => {
+	it('keeps completed and in-progress steps open and closes pending steps while a SAP call is failing', () => {
 		const frontier = 1;
-		// Already-completed steps stay open to view, whatever the frontier says.
+		// Completed and in-progress steps stay open to view, whatever the frontier says.
 		expect(canAccessStepIndex(0, frontier, setupStep, true)).toBe(true);
 		expect(canAccessStepIndex(3, frontier, inspectionStep({ status: 'completed' }), true)).toBe(true);
-		// Steps not yet completed are closed, even the current one.
+		expect(canAccessStepIndex(1, frontier, inspectionStep({ status: 'in-progress' }), true)).toBe(true);
+		// Pending steps are closed.
 		expect(canAccessStepIndex(1, frontier, inspectionStep(), true)).toBe(false);
-		expect(canAccessStepIndex(1, frontier, inspectionStep({ status: 'in-progress' }), true)).toBe(false);
 		expect(canAccessStepIndex(2, frontier, sapStep, true)).toBe(true);
 		// Without a failure the frontier decides as before.
 		expect(canAccessStepIndex(1, frontier, inspectionStep(), false)).toBe(true);

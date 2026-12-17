@@ -109,11 +109,11 @@ export function areNonSapStepsComplete(
 }
 
 /**
- * While a SAP call is failing, steps that were already completed stay open to view (read-only);
- * only steps not yet completed are closed. SAP confirmations is always open.
+ * While a SAP call is failing, steps that are completed or in-progress stay open to view (read-only);
+ * pending steps are closed. SAP confirmations is always open.
  */
 export function isOpenWhileSapBlocked(step: TimelineStep | undefined): boolean {
-	return isAlwaysAccessibleStep(step) || step?.status === 'completed';
+	return isAlwaysAccessibleStep(step) || step?.status === 'completed' || step?.status === 'in-progress';
 }
 
 /**
