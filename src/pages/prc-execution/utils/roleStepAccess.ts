@@ -29,11 +29,14 @@ const isQualityApprovedInspection = (step: TimelineStep): boolean =>
 // }
 /**
  * Determines whether the current role may edit (enter data for) a given step.
- * - Production: all steps except quality-approved inspections.
- * - Quality: only quality-approved inspections.
+ * - SAP confirmations: accessible to all roles (retry is guarded separately by SAP_INTEGRATION_JOBS_EDIT).
+ * - Production: all other steps except quality-approved inspections.
+ * - Quality: only quality-approved inspections (plus SAP confirmations).
  * - Other roles (admin, supervisor, etc.): no role-based restriction.
  */
 export const canEditStepForRole = (step: TimelineStep, roleName?: string): boolean => {
+	if (step.type === 'sapConfirmations') return true;
+
 	const kind = getExecutionRoleKind(roleName);
 	if (kind === 'other') return true;
 
